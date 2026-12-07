@@ -59,7 +59,7 @@ button, select, input { font: inherit; color: inherit; }
 .play { --board: min(calc(100vh - 210px), 720px); display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .board-row { display: flex; gap: 12px; align-items: stretch; }
 
-/* Spielerleisten über und unter dem Brett */
+/* player bars above and below the board */
 .player {
   width: calc(var(--board) + 40px); display: flex; align-items: center; gap: 12px;
   padding: 0 4px 0 44px; min-height: 40px;
@@ -182,8 +182,9 @@ button, select, input { font: inherit; color: inherit; }
 .card h2 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .01em; }
 
 .status-card { padding: 14px 16px; }
-.status { font-size: 15.5px; font-weight: 600; line-height: 1.4; min-height: 22px; }
-.status small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.status { font-size: 15.5px; font-weight: 600; line-height: 1.4; }
+.status-main, .status small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status small { font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.4; }
 .status.win { color: var(--accent); }
 .think { height: 4px; border-radius: 2px; margin-top: 10px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
 .think div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-strong), var(--accent)); transition: width .25s; }

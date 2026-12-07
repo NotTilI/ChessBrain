@@ -1,4 +1,4 @@
-// ChessBrain im Browser: Netz (TensorFlow.js), Stellungs-Kodierung und MCTS – wie chessbrain/*.py.
+// ChessBrain in the browser: network (TensorFlow.js), position encoding and MCTS, like chessbrain/*.py.
 import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
 
 export { Chess };
@@ -12,11 +12,11 @@ const POLICY_PLANES = 73;
 const C_PUCT = 1.5;
 const FPU_REDUCTION = 0.25;
 
-// ------------------------------------------------------------------ Züge -> Policy-Index (encoding.py)
+// ------------------------------------------------------------------ moves -> policy index (encoding.py)
 
 const sq88 = (s) => (7 - (s >> 4)) * 8 + (s & 7);    // 0x88 (chess.js) -> 0..63 (a1 = 0)
 export const sqName = (s) => 'abcdefgh'[s & 7] + (1 + (s >> 3));
-const PROMO = { n: 1, b: 2, r: 3 };                 // Dame zählt wie ein normaler Zug
+const PROMO = { n: 1, b: 2, r: 3 };                 // a queen promotion counts as a normal move
 
 const MOVE_TABLE = (() => {
   const t = new Int32Array(4 * 4096).fill(-1);
@@ -57,7 +57,7 @@ export const uciOf = (m) => sqName(sq88(m.from)) + sqName(sq88(m.to)) + (m.promo
 
 // ------------------------------------------------------------------ Stellung (chess.js, schnell)
 
-/** chess.js mit Zobrist-Schlüsseln für die Wiederholungserkennung. Für die Suche werden die
+/** chess.js with Zobrist keys for repetition detection. The search uses chess.js'
  *  internen Funktionen von chess.js benutzt (ohne SAN-Berechnung, viel schneller). */
 export class Pos {
   constructor(uciMoves = []) {
@@ -71,7 +71,7 @@ export class Pos {
   pop() { this.c._undoMove(); this.keys.pop(); }
   pushUci(u) {
     const m = this.legal().find((x) => uciOf(x) === u);
-    if (!m) throw new Error('Ungültiger Zug ' + u);
+    if (!m) throw new Error('Illegal move ' + u);
     this.push(m);
   }
   inCheck() { return this.c.inCheck(); }
@@ -82,7 +82,7 @@ export class Pos {
     for (let i = k.length - 3; i >= stop; i -= 2) if (k[i] === key) return true;
     return false;
   }
-  /** Wert für den Spieler am Zug, wenn die Partie hier endet, sonst null (mcts.terminal_value). */
+  /** Value for the side to move if the game ends here, otherwise null (mcts.terminal_value). */
   terminal(moves, repeated) {
     if (!moves.length) return this.inCheck() ? -1 : 0;
     if (repeated || this.c._halfMoves >= 100 || this.c.isInsufficientMaterial()) return 0;
@@ -118,7 +118,7 @@ export class Pos {
   }
 }
 
-// ------------------------------------------------------------------ Netz (model.py, TensorFlow.js)
+// ------------------------------------------------------------------ network (model.py, TensorFlow.js)
 
 function halfToFloat(h) {
   const s = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff;
@@ -131,7 +131,7 @@ const HALF_TABLE = (() => { const t = new Float32Array(65536); for (let i = 0; i
 export class Net {
   static async load(url, onProgress) {
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`Modell nicht gefunden (${res.status})`);
+    if (!res.ok) throw new Error(`model not found (${res.status})`);
     const total = +res.headers.get('content-length') || 0;
     const reader = res.body.getReader();
     const parts = [];
@@ -151,7 +151,7 @@ export class Net {
 
   constructor(buffer) {
     const magic = new TextDecoder().decode(new Uint8Array(buffer, 0, 4));
-    if (magic !== 'CBW1') throw new Error('Unbekanntes Modellformat');
+    if (magic !== 'CBW1') throw new Error('unknown model format');
     const headLen = new DataView(buffer).getUint32(4, true);
     const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, headLen)));
     const base = 8 + headLen, half = header.dtype === 'float16';
@@ -194,10 +194,11 @@ export class Net {
     return [policy, v];
   }
 
-  /** Bewertet die ersten n Stellungen in this.input. Gibt Logits (n x 4672, NHWC) und Werte zurück. */
+  /** Evaluates the first n positions in this.input. Returns logits (n x 4672, NHWC) and values. */
   async evaluate(n) {
     const [p, v] = tf.tidy(() => this.forward(tf.tensor4d(this.input, [BATCH, 8, 8, PLANES])));
-    const [logits, values] = await Promise.all([p.data(), v.data()]);
+    // Synchronous readback: the async variant polls with timers, which background tabs throttle to ~1/s.
+    const logits = p.dataSync(), values = v.dataSync();
     p.dispose(); v.dispose();
     return { logits, values, n };
   }
@@ -221,7 +222,7 @@ export class Node {
     return best;
   }
   q() { return (this.wTotal + this.value) / (this.nTotal + 1); }
-  /** Bester Zug und seine Gewinnchance (0..1) für den Spieler am Zug (best_value in play.py). */
+  /** Best move and its winning chance (0..1) for the side to move (best_value in play.py). */
   best() {
     const i = this.bestIndex();
     const q = this.N[i] > 0 ? this.Q[i] : this.q();
@@ -278,8 +279,8 @@ const setMoves = (node, moves, white) => {
 export class MCTS {
   constructor(net) { this.net = net; }
 
-  /** Läuft bis zu einem Blatt: {node, path} (Netz nötig, Ebenen stehen in net.input[slot]),
-   *  'pending' (Blatt wartet schon) oder null (Endstellung, schon zurückgerechnet). */
+  /** Walks down to a leaf: {node, path} (needs the network, planes are in net.input[slot]),
+   *  'pending' (leaf already queued) or null (terminal position, already backed up). */
   descend(root, pos, slot) {
     let node = root;
     const path = [];
@@ -313,7 +314,7 @@ export class MCTS {
     if (!root.expanded) {
       root.terminal = null;
       const moves = pos.legal();
-      if (!moves.length) throw new Error('Partie ist schon zu Ende');
+      if (!moves.length) throw new Error('the game is already over');
       setMoves(root, moves, pos.white);
       pos.encode(this.net.input, 0, pos.repeated());
       const { logits, values } = await this.net.evaluate(1);
@@ -333,7 +334,7 @@ export class MCTS {
     }
   }
 
-  /** `sims` Simulationen in einer Partie, bis zu BATCH Blätter pro Netzaufruf (virtueller Verlust). */
+  /** `sims` simulations in one game, up to BATCH leaves per network call (virtual loss). */
   async search(root, pos, sims) {
     await this.expandRoot(root, pos);
     let done = 0;
@@ -358,7 +359,7 @@ export class MCTS {
   }
 }
 
-/** True, wenn der meistbesuchte Zug in `remaining` weiteren Simulationen nicht mehr überholt werden kann. */
+/** True if the most visited move can no longer be overtaken in `remaining` more simulations. */
 export function decided(root, remaining) {
   if (!root.expanded || root.N.length < 2) return root.expanded;
   let a = -1, b = -1;

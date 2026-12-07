@@ -1,17 +1,17 @@
 # ChessBrain
 
-Spiele Schach gegen **ChessBrain**, eine Schach-KI, die nur durch Partien gegen sich selbst gelernt hat
-(AlphaZero-Prinzip: neuronales Netz + Monte-Carlo-Baumsuche).
+Play chess against **ChessBrain**, a chess AI that learned only by playing against itself
+(the AlphaZero approach: a neural network plus Monte Carlo tree search).
 
-Die Seite läuft komplett im Browser: Das Netz rechnet mit TensorFlow.js auf deiner Grafikkarte,
-es wird kein Server gebraucht.
+The site runs entirely in your browser: the network is evaluated with TensorFlow.js on your GPU,
+no server needed.
 
-- **Bewertungsleiste** links neben dem Brett
-- **Zugbewertung** (an/aus): jeder deiner Züge wird von „Bester Zug“ bis „Patzer“ eingestuft
-- **Verlauf** mit Rückblick (◀ ▶ oder Pfeiltasten) und PGN-Export
-- **Erweiterte Optionen**: Trainingsstand des Modells und Aufwand (Simulationen pro Zug) wählen
+- **Evaluation bar** next to the board
+- **Move review** (on/off): each of your moves is rated from "Best move" to "Blunder"
+- **History** with step-through (◀ ▶ or arrow keys) and PGN export
+- **Advanced options**: pick the training stage of the model and the effort (simulations per move)
 
-Neue Modelle kommen während des Trainings automatisch dazu (alle 25 Iterationen) und stehen in
+New models are added automatically during training (every 25 iterations) and are listed in
 `models/manifest.json`.
 
-Figuren: Colin M. L. Burnett, CC BY-SA 3.0 (über chessground) · Regeln: chess.js · Netz: TensorFlow.js
+Chess pieces by Colin M. L. Burnett, CC BY-SA 3.0.

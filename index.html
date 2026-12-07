@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ChessBrain</title>
-  <meta name="description" content="Spiele Schach gegen ChessBrain – eine selbst trainierte AlphaZero-KI, die komplett in deinem Browser rechnet.">
+  <meta name="description" content="Play chess against ChessBrain, a self-trained AlphaZero-style AI that runs entirely in your browser.">
   <meta name="theme-color" content="#0b1510">
   <link rel="icon" type="image/png" href="img/logo-64.png">
   <link rel="apple-touch-icon" href="img/logo-180.png">
@@ -21,10 +21,7 @@
   <header class="topbar">
     <div class="brand">
       <img class="logo" src="img/logo-256.png" alt="" width="48" height="48">
-      <div>
-        <h1>ChessBrain</h1>
-        <p>Selbst trainierte Schach-KI · rechnet komplett in deinem Browser</p>
-      </div>
+      <h1>ChessBrain</h1>
     </div>
     <a class="gh-link" href="https://github.com/NotTilI/ChessBrain" target="_blank" rel="noopener">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.23 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
@@ -33,10 +30,10 @@
   </header>
 
   <main class="layout">
-    <section class="play" aria-label="Schachbrett">
+    <section class="play" aria-label="Chessboard">
       <div class="player" id="playerTop"></div>
       <div class="board-row">
-        <div class="evalbar" id="evalbar" title="Bewertung (aus Sicht von Weiß)">
+        <div class="evalbar" id="evalbar" title="Evaluation (from White's point of view)">
           <div class="evalbar-white" id="evalWhite"></div>
           <span class="evalbar-label" id="evalLabel">0.0</span>
         </div>
@@ -49,7 +46,7 @@
             <div class="promo" id="promo" hidden></div>
             <div class="loading" id="loading">
               <div class="spinner"></div>
-              <div id="loadingText">Lade ChessBrain …</div>
+              <div id="loadingText">Loading ChessBrain …</div>
               <div class="progress"><div id="loadingBar"></div></div>
             </div>
           </div>
@@ -60,50 +57,50 @@
 
     <aside class="side">
       <div class="card status-card">
-        <div class="status" id="status">Lade …</div>
+        <div class="status" id="status">Loading …</div>
         <div class="think"><div id="thinkBar"></div></div>
       </div>
 
       <div class="card">
         <div class="btn-grid">
-          <button class="btn primary" id="newWhite"><span class="dot white"></span>Neu als Weiß</button>
-          <button class="btn primary" id="newBlack"><span class="dot black"></span>Neu als Schwarz</button>
-          <button class="btn ghost" id="undo">↶ Zug zurück</button>
-          <button class="btn ghost" id="flip">⇅ Brett drehen</button>
+          <button class="btn primary" id="newWhite"><span class="dot white"></span>Play as White</button>
+          <button class="btn primary" id="newBlack"><span class="dot black"></span>Play as Black</button>
+          <button class="btn ghost" id="undo">↶ Take back</button>
+          <button class="btn ghost" id="flip">⇅ Flip board</button>
         </div>
         <label class="toggle-row">
-          <span><b>Zugbewertung</b><small>Bewertet jeden deiner Züge (Bester Zug bis Patzer)</small></span>
+          <span><b>Move review</b><small>Rates each of your moves, from best move to blunder</small></span>
           <input type="checkbox" class="switch" id="reviewToggle">
         </label>
       </div>
 
       <div class="card history">
         <div class="card-head">
-          <h2>Verlauf</h2>
-          <button class="btn tiny ghost" id="copyPgn" title="Partie als PGN kopieren">PGN kopieren</button>
+          <h2>History</h2>
+          <button class="btn tiny ghost" id="copyPgn" title="Copy the game as PGN">Copy PGN</button>
         </div>
-        <div class="moves" id="moves"><p class="empty">Noch keine Züge. Ziehe eine Figur, um zu beginnen.</p></div>
+        <div class="moves" id="moves"><p class="empty">No moves yet. Move a piece to start.</p></div>
         <div class="nav">
-          <button class="btn icon" id="navStart" title="Zum Anfang (Pos1)">⏮</button>
-          <button class="btn icon" id="navPrev" title="Zurück (←)">◀</button>
-          <button class="btn icon" id="navNext" title="Vor (→)">▶</button>
-          <button class="btn icon" id="navEnd" title="Zur aktuellen Stellung (Ende)">⏭</button>
+          <button class="btn icon" id="navStart" title="To the start (Home)">⏮</button>
+          <button class="btn icon" id="navPrev" title="Back (←)">◀</button>
+          <button class="btn icon" id="navNext" title="Forward (→)">▶</button>
+          <button class="btn icon" id="navEnd" title="To the current position (End)">⏭</button>
         </div>
         <div class="detail" id="detail"></div>
       </div>
 
       <div class="card">
         <label class="toggle-row">
-          <span><b>Erweiterte Optionen</b><small>Modell und Aufwand der KI</small></span>
+          <span><b>Advanced options</b><small>Model and effort of the AI</small></span>
           <input type="checkbox" class="switch" id="advToggle">
         </label>
         <div class="advanced" id="advanced" hidden>
           <label class="field">
-            <span>Modell</span>
+            <span>Model</span>
             <select id="modelSelect"></select>
           </label>
           <div class="field">
-            <span>Aufwand <small>(Simulationen pro Zug)</small></span>
+            <span>Effort <small>(simulations per move)</small></span>
             <div class="segmented" id="strength"></div>
           </div>
           <p class="hint" id="engineInfo"></p>
@@ -113,8 +110,7 @@
   </main>
 
   <footer class="foot">
-    ChessBrain lernt nur durch Spiele gegen sich selbst (AlphaZero-Prinzip).
-    Figuren: Colin M. L. Burnett (CC BY-SA 3.0) · Regeln: chess.js · Netz: TensorFlow.js
+    Chess pieces by Colin M. L. Burnett, CC BY-SA 3.0
   </footer>
 </body>
 </html>

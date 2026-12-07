@@ -1,23 +1,23 @@
-// ChessBrain – Oberfläche: Brett, Bewertungsleiste, Zugbewertung, Verlauf, Modellwahl (wie play.py).
+// ChessBrain UI: board, evaluation bar, move review, history and model choice (like play.py).
 import { Chess, Pos, Node, Net, MCTS, decided, toPawns, uciOf } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
 const tf = window.tf;
 
 const STRENGTHS = [
-  ['50', 'Blitz'], ['100', 'Schnell'], ['200', 'Normal'], ['400', 'Stark'],
-  ['800', 'Sehr stark'], ['1600', 'Extrem'], ['3200', 'Meister'], ['max', 'Max'],
+  ['50', 'Blitz'], ['100', 'Fast'], ['200', 'Normal'], ['400', 'Strong'],
+  ['800', 'Very strong'], ['1600', 'Extreme'], ['3200', 'Master'], ['max', 'Max'],
 ];
-const MAX_SECONDS = 10;       // Bedenkzeit pro Zug bei "Max"
-const MAX_ANALYSIS = 800;     // Analysetiefe für die Zugbewertung bei "Max"
-const MIN_THINK_MS = 350;     // damit KI-Züge nicht unnatürlich sofort erscheinen
-const BEST = ['Bester Zug', '★', '#2fbf71'];
+const MAX_SECONDS = 10;       // thinking time per move with "Max"
+const MAX_ANALYSIS = 800;     // analysis depth for the move review with "Max"
+const MIN_THINK_MS = 350;     // so AI moves don't appear unnaturally instantly
+const BEST = ['Best move', '★', '#2fbf71'];
 const CLASSES = [
-  [0.02, 'Exzellent', '!', '#5fb84f'],
-  [0.05, 'Gut', '✓', '#8fae63'],
-  [0.10, 'Ungenauigkeit', '?!', '#e0a92a'],
-  [0.20, 'Fehler', '?', '#e57c2a'],
-  [9.99, 'Patzer', '??', '#e04646'],
+  [0.02, 'Excellent', '!', '#5fb84f'],
+  [0.05, 'Good', '✓', '#8fae63'],
+  [0.10, 'Inaccuracy', '?!', '#e0a92a'],
+  [0.20, 'Mistake', '?', '#e57c2a'],
+  [9.99, 'Blunder', '??', '#e04646'],
 ];
 const PIECE_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
@@ -35,9 +35,9 @@ const S = {
   tree: null,                 // Suchbaum der aktuellen Stellung (wird weiterverwendet)
   notes: {},                  // Halbzug -> {name, symbol, color, better}
   pending: [],                // Zugbewertungen, die noch gerechnet werden
-  evals: [0.5],               // Gewinnchance von Weiß nach n Halbzügen
-  viewPly: null,              // null = aktuelle Stellung, sonst Rückblick
-  gid: 0,                     // schützt vor veralteten Suchergebnissen
+  evals: [0.5],               // White's winning chance after n plies
+  viewPly: null,              // null = current position, otherwise reviewing
+  gid: 0,                     // guards against stale search results
   thinking: false, thinkStart: 0, thinkSims: 0, thinkTarget: 0,
   selected: null, drag: null, promo: null,
   review: store.get('review', true),
@@ -78,11 +78,11 @@ function strength() {
 }
 
 function gameOver(c = S.chess) {
-  if (c.isCheckmate()) return { winner: enemy(c.turn()), reason: 'Schachmatt' };
-  if (c.isStalemate()) return { winner: null, reason: 'Patt' };
-  if (c.isInsufficientMaterial()) return { winner: null, reason: 'zu wenig Material' };
-  if (c.isThreefoldRepetition()) return { winner: null, reason: 'dreifache Wiederholung' };
-  if (c.isDrawByFiftyMoves()) return { winner: null, reason: '50-Züge-Regel' };
+  if (c.isCheckmate()) return { winner: enemy(c.turn()), reason: 'Checkmate' };
+  if (c.isStalemate()) return { winner: null, reason: 'Stalemate' };
+  if (c.isInsufficientMaterial()) return { winner: null, reason: 'Insufficient material' };
+  if (c.isThreefoldRepetition()) return { winner: null, reason: 'Threefold repetition' };
+  if (c.isDrawByFiftyMoves()) return { winner: null, reason: '50-move rule' };
   return null;
 }
 const aiToMove = () => S.chess.turn() !== S.human && !gameOver();
@@ -93,7 +93,11 @@ const humanToMove = () => S.chess.turn() === S.human && !gameOver();
 let wake = null;
 const kick = () => { if (wake) { const w = wake; wake = null; w(); } };
 const idle = () => new Promise((r) => { wake = r; });
-const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+// Yield to the browser via MessageChannel: unlike setTimeout it is not throttled in background tabs.
+const channel = new MessageChannel();
+const yieldQueue = [];
+channel.port1.onmessage = () => yieldQueue.shift()?.();
+const yieldUI = () => new Promise((r) => { yieldQueue.push(r); channel.port2.postMessage(0); });
 
 async function engineLoop() {
   for (;;) {
@@ -102,14 +106,14 @@ async function engineLoop() {
       worked = await step();
     } catch (e) {
       console.error(e);
-      setStatus('Fehler in der Suche', String(e.message || e));
+      setStatus('Search error', String(e.message || e));
       S.thinking = false;
     }
     if (!worked) await idle(); else await yieldUI();
   }
 }
 
-/** Ein Arbeitsschritt: KI-Zug > Bewertung deines letzten Zugs > Analyse während deiner Bedenkzeit. */
+/** One unit of work: AI move > review of your last move > analysis while you think. */
 async function step() {
   if (!S.mcts) return false;
   if (aiToMove()) { await aiTurn(); return true; }
@@ -175,7 +179,7 @@ async function aiTurn() {
   const best = root.best();
   const uci = uciOf(best.move);
   const job = S.pending.find((p) => p.gid === gid && p.ply === ply - 1);
-  if (job) job.wpAfter = 1 - best.win;                  // deine Gewinnchance nach deinem Zug
+  if (job) job.wpAfter = 1 - best.win;                  // your winning chance after your move
   const child = root.children[best.i];
   S.thinking = false;
   S.thinkTarget = 0;
@@ -200,7 +204,7 @@ async function reviewStep(job) {
   let cls = BEST;
   if (!isBest) cls = (CLASSES.find((c) => loss < c[0]) || CLASSES[CLASSES.length - 1]).slice(1);
   const [name, symbol, color] = cls;
-  const better = isBest || name === 'Exzellent' || name === 'Gut' ? null : sanOf(job.preMoves, bestUci);
+  const better = isBest || name === 'Excellent' || name === 'Good' ? null : sanOf(job.preMoves, bestUci);
   S.notes[job.ply] = { name, symbol, color, better };
   render();
 }
@@ -261,7 +265,7 @@ function undo() {
   resetSearch();
   S.moves.pop();
   const turn = S.moves.length % 2 === 0 ? 'w' : 'b';
-  if (S.moves.length && turn !== S.human) S.moves.pop();   // auch den Zug der KI zurücknehmen
+  if (S.moves.length && turn !== S.human) S.moves.pop();   // also take back the AI's move
   const keep = S.moves.slice();
   S.chess = chessAt(keep.length);
   S.sans = S.sans.slice(0, keep.length);
@@ -437,7 +441,7 @@ function endDrag(e, cancel) {
   d.el.classList.remove('drag');
   const to = cancel ? null : squareAt(e.clientX, e.clientY);
   if (to === null || sqName(to) === d.from) {
-    if (!d.moved && d.reselect) S.selected = null;    // zweiter Klick auf dieselbe Figur: abwählen
+    if (!d.moved && d.reselect) S.selected = null;    // second click on the same piece: deselect
     renderBoard();
     return;
   }
@@ -460,7 +464,7 @@ function openPromo(from, to) {
   box.style[top ? 'top' : 'bottom'] = '0';
   for (const t of ['q', 'n', 'r', 'b']) {
     const b = document.createElement('button');
-    b.title = { q: 'Dame', n: 'Springer', r: 'Turm', b: 'Läufer' }[t];
+    b.title = { q: 'Queen', n: 'Knight', r: 'Rook', b: 'Bishop' }[t];
     b.innerHTML = `<piece class="${PIECE_NAMES[t]} ${color}"></piece>`;
     b.addEventListener('click', (ev) => { ev.stopPropagation(); closePromo(); humanMove(from + to + t); });
     box.appendChild(b);
@@ -486,7 +490,7 @@ function renderEval() {
   $('evalWhite').style.height = `${w * 100}%`;
   const label = $('evalLabel');
   const whiteAhead = w >= 0.5;
-  label.textContent = over?.reason === 'Schachmatt' ? (over.winner === 'w' ? '1-0' : '0-1')
+  label.textContent = over?.reason === 'Checkmate' ? (over.winner === 'w' ? '1-0' : '0-1')
     : over ? '½' : Math.abs(toPawns(w)).toFixed(1);
   label.className = 'evalbar-label ' + (whiteAhead !== S.flipped ? 'bottom' : 'top');
 }
@@ -494,7 +498,8 @@ function renderEval() {
 function setStatus(main, sub = '', cls = '') {
   const el = $('status');
   el.className = 'status ' + cls;
-  el.innerHTML = `${main}${sub ? `<small>${sub}</small>` : ''}`;
+  // always render both lines so the card keeps its height (no layout shift while thinking)
+  el.innerHTML = `<span class="status-main">${main}</span><small title="${sub}">${sub || '&nbsp;'}</small>`;
 }
 
 function renderStatus() {
@@ -502,16 +507,16 @@ function renderStatus() {
   if (!S.mcts) return;
   if (S.viewPly !== null) {
     const p = S.viewPly;
-    setStatus('Rückblick: ' + (p === 0 ? 'Grundstellung' : `nach Zug ${Math.ceil(p / 2)}${p % 2 ? '' : ' …'}`),
-      'Pfeiltasten zum Blättern · Klick aufs Brett = zurück zur Partie');
+    setStatus('Reviewing: ' + (p === 0 ? 'starting position' : `after move ${Math.ceil(p / 2)}${p % 2 ? '' : ' …'}`),
+      'Arrow keys to step through · click the board to return to the game');
   } else if (over) {
-    const text = over.winner === null ? 'Remis' : over.winner === S.human ? 'Du hast gewonnen!' : 'ChessBrain hat gewonnen';
+    const text = over.winner === null ? 'Draw' : over.winner === S.human ? 'You won!' : 'ChessBrain won';
     setStatus(text, over.reason, over.winner === S.human ? 'win' : '');
   } else if (S.thinking) {
     const secs = ((performance.now() - S.thinkStart) / 1000).toFixed(1);
-    setStatus('ChessBrain denkt nach …', `${secs} s · ${S.thinkSims} Simulationen`);
+    setStatus('ChessBrain is thinking …', `${secs} s · ${S.thinkSims} simulations`);
   } else {
-    setStatus('Du bist am Zug' + (S.chess.inCheck() ? ' – Schach!' : ''), S.moves.length ? '' : 'Ziehe eine Figur per Drag & Drop oder klicke Figur und Zielfeld an.');
+    setStatus('Your move' + (S.chess.inCheck() ? ' – check!' : ''), S.moves.length ? '' : 'Drag a piece or click it, then its target.');
   }
   $('thinkBar').style.width = S.thinking ? `${Math.max(4, S.thinkTarget * 100)}%` : '0';
 }
@@ -524,18 +529,18 @@ function renderPlayers() {
   for (const [el, color] of [[$('playerTop'), topColor], [$('playerBottom'), enemy(topColor)]]) {
     const ai = color !== S.human;
     const piece = color === 'w' ? '♔' : '♚';
-    const side = `<span class="side-dot ${color === 'w' ? 'white' : 'black'}" title="${color === 'w' ? 'Weiß' : 'Schwarz'}"></span>`;
+    const side = `<span class="side-dot ${color === 'w' ? 'white' : 'black'}" title="${color === 'w' ? 'White' : 'Black'}"></span>`;
     el.innerHTML = ai
       ? `<div class="avatar ai"><img src="img/logo-64.png" alt=""></div><span class="name">ChessBrain</span><span class="tag">${modelLabel(model)}</span>
          <span class="clock">${S.thinking ? '<span class="typing"><i></i><i></i><i></i></span>' : ''}${side}</span>`
-      : `<div class="avatar you">${piece}</div><span class="name">Du</span><span class="clock">${side}</span>`;
+      : `<div class="avatar you">${piece}</div><span class="name">You</span><span class="clock">${side}</span>`;
   }
 }
 
 function renderMoves() {
   const box = $('moves');
   if (!S.moves.length) {
-    box.innerHTML = '<p class="empty">Noch keine Züge. Ziehe eine Figur, um zu beginnen.</p>';
+    box.innerHTML = '<p class="empty">No moves yet. Move a piece to start.</p>';
   } else {
     const cur = shownPly() - 1;
     let html = '';
@@ -546,7 +551,7 @@ function renderMoves() {
     const el = box.querySelector('.mv.current');
     if (el) el.scrollIntoView({ block: 'nearest' });
   }
-  // Erklärung zum zuletzt bewerteten Zug (im Rückblick: zum gezeigten)
+  // explanation for the last reviewed move (when reviewing: for the shown one)
   const detail = $('detail');
   detail.innerHTML = '';
   if (!S.review) return;
@@ -554,10 +559,10 @@ function renderMoves() {
   const plies = Object.keys(S.notes).map(Number).filter((p) => p <= upto).sort((a, b) => b - a);
   if (plies.length) {
     const p = plies[0], n = S.notes[p];
-    detail.innerHTML = `<span class="pill" style="background:${n.color}">${n.symbol} ${n.name}</span>Dein Zug <b>${S.sans[p]}</b>` +
-      (n.better ? ` · besser war <b>${n.better}</b>` : '');
+    detail.innerHTML = `<span class="pill" style="background:${n.color}">${n.symbol} ${n.name}</span>Your move <b>${S.sans[p]}</b>` +
+      (n.better ? ` · better was <b>${n.better}</b>` : '');
   } else if (S.pending.some((p) => p.gid === S.gid)) {
-    detail.textContent = 'Bewertung deines Zugs wird berechnet …';
+    detail.textContent = 'Reviewing your move …';
   }
 }
 
@@ -572,9 +577,9 @@ function cell(ply, cur) {
 function renderInfo() {
   const model = S.models.find((m) => m.id === S.modelId);
   const parts = [];
-  if (model) parts.push(`Netz: ${model.blocks} Blöcke × ${model.channels} Kanäle, Iteration ${model.iteration}`);
-  if (S.backend) parts.push(`Rechnet mit ${S.backend === 'webgl' ? 'der Grafikkarte (WebGL)' : S.backend}`);
-  if (S.speed) parts.push(`≈ ${Math.round(S.speed)} Simulationen/s`);
+  if (model) parts.push(`Network: ${model.blocks} blocks × ${model.channels} channels, iteration ${model.iteration}`);
+  if (S.backend) parts.push(`Runs on ${S.backend === 'webgl' ? 'your GPU (WebGL)' : S.backend}`);
+  if (S.speed) parts.push(`≈ ${Math.round(S.speed)} simulations/s`);
   $('engineInfo').textContent = parts.join(' · ');
   for (const b of $('strength').children) b.classList.toggle('on', b.dataset.v === S.strength);
 }
@@ -620,14 +625,14 @@ $('copyPgn').onclick = async () => {
   const c = chessAt(S.moves.length);
   const model = S.models.find((m) => m.id === S.modelId);
   const ai = `ChessBrain (${modelLabel(model)})`;
-  c.setHeader('Event', 'ChessBrain im Browser');
-  c.setHeader('White', S.human === 'w' ? 'Du' : ai);
-  c.setHeader('Black', S.human === 'b' ? 'Du' : ai);
+  c.setHeader('Event', 'ChessBrain');
+  c.setHeader('White', S.human === 'w' ? 'You' : ai);
+  c.setHeader('Black', S.human === 'b' ? 'You' : ai);
   const over = gameOver(c);
   c.setHeader('Result', over ? (over.winner === 'w' ? '1-0' : over.winner === 'b' ? '0-1' : '1/2-1/2') : '*');
   const btn = $('copyPgn');
-  try { await navigator.clipboard.writeText(c.pgn()); btn.textContent = 'Kopiert ✓'; } catch { btn.textContent = 'Nicht möglich'; }
-  setTimeout(() => { btn.textContent = 'PGN kopieren'; }, 1500);
+  try { await navigator.clipboard.writeText(c.pgn()); btn.textContent = 'Copied ✓'; } catch { btn.textContent = 'Not possible'; }
+  setTimeout(() => { btn.textContent = 'Copy PGN'; }, 1500);
 };
 
 // ------------------------------------------------------------------ Buttons & Optionen
@@ -654,7 +659,7 @@ advToggle.onchange = () => { $('advanced').hidden = !advToggle.checked; store.se
 for (const [v, label] of STRENGTHS) {
   const b = document.createElement('button');
   b.dataset.v = v;
-  b.innerHTML = `<b>${v === 'max' ? 'Max' : v}</b><span>${v === 'max' ? `bis ${MAX_SECONDS} s` : label}</span>`;
+  b.innerHTML = `<b>${v === 'max' ? 'Max' : v}</b><span>${v === 'max' ? `up to ${MAX_SECONDS} s` : label}</span>`;
   b.onclick = () => { S.strength = v; store.set('strength', v); renderInfo(); kick(); };
   $('strength').appendChild(b);
 }
@@ -678,46 +683,46 @@ async function loadModel(id) {
   S.mcts = null;
   resetSearch();
   render();
-  showLoading(`Lade ${modelLabel(entry)} …`, 0);
+  showLoading(`Loading ${modelLabel(entry)} …`, 0);
   try {
     const net = await Net.load(entry.file + `?v=${encodeURIComponent(entry.uploaded || '')}`,
-      (p) => showLoading(`Lade ${modelLabel(entry)} … ${Math.round(p * 100)} %`, p));
-    showLoading('Bereite das Netz vor …', 1);
+      (p) => showLoading(`Loading ${modelLabel(entry)} … ${Math.round(p * 100)} %`, p));
+    showLoading('Preparing the network …', 1);
     await net.evaluate(1);                                  // erster Aufruf kompiliert die Shader
     if (token !== loadToken) { net.dispose(); return; }
     S.net = net;
     S.mcts = new MCTS(net);
     S.modelId = id;
     store.set('model', id);
-    if (old) setTimeout(() => old.dispose(), 5000);         // läuft evtl. noch ein Suchschritt
+    if (old) setTimeout(() => old.dispose(), 5000);         // a search step may still be running
     showLoading(null);
     render();
     kick();
   } catch (e) {
     console.error(e);
-    showLoading(`Modell konnte nicht geladen werden: ${e.message || e}`, 0);
+    showLoading(`Could not load the model: ${e.message || e}`, 0);
   }
 }
 
 async function init() {
   render();
-  showLoading('Starte TensorFlow.js …', 0);
+  showLoading('Starting TensorFlow.js …', 0);
   try {
     S.backend = (await tf.setBackend('webgl')) ? 'webgl' : '';
   } catch { S.backend = ''; }
-  if (!S.backend) { await tf.setBackend('cpu'); S.backend = 'cpu (langsam, kein WebGL)'; }
+  if (!S.backend) { await tf.setBackend('cpu'); S.backend = 'the CPU (slow, no WebGL)'; }
   await tf.ready();
   try {
     const res = await fetch('models/manifest.json', { cache: 'no-cache' });
     S.models = (await res.json()).models.sort((a, b) => b.iteration - a.iteration);
   } catch (e) {
-    showLoading('Keine Modelle gefunden (models/manifest.json fehlt).', 0);
+    showLoading('No models found (models/manifest.json is missing).', 0);
     return;
   }
-  if (!S.models.length) { showLoading('Noch keine Modelle hochgeladen.', 0); return; }
+  if (!S.models.length) { showLoading('No models uploaded yet.', 0); return; }
   const sel = $('modelSelect');
   sel.innerHTML = S.models.map((m, i) =>
-    `<option value="${m.id}">${modelLabel(m)}${i === 0 ? ' · neuestes' : ''}</option>`).join('');
+    `<option value="${m.id}">${modelLabel(m)}${i === 0 ? ' · latest' : ''}</option>`).join('');
   const saved = store.get('model', null);
   const id = S.models.some((m) => m.id === saved) ? saved : S.models[0].id;
   sel.value = id;
@@ -729,5 +734,5 @@ setInterval(() => { if (S.thinking) renderStatus(); }, 100);
 setInterval(renderInfo, 2000);
 init();
 
-// für Tests in der Konsole
+// for testing in the console
 window.ChessBrain = { S, Pos, Node, MCTS, humanMove, newGame, undo, view, gameOver };
