@@ -12,7 +12,7 @@ no server needed.
 - **Arrows and highlights** like on chess.com: right-click a square to highlight it, right-drag to draw an arrow
   (Shift = green, Ctrl = blue, Alt = yellow); a left click clears them
 - **Advanced options**: pick the training stage of the model and the effort (simulations per move).
-  Reloading the page always starts with the newest model.
+  The switch is off whenever the page loads, and the newest model is always selected.
 
 New models are added automatically during training (every 25 iterations) and are listed in
 `models/manifest.json`.

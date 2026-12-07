@@ -808,9 +808,10 @@ reviewToggle.onchange = () => {
 };
 
 const advToggle = $('advToggle');
-advToggle.checked = store.get('advanced', false);
-$('advanced').hidden = !advToggle.checked;
-advToggle.onchange = () => { $('advanced').hidden = !advToggle.checked; store.set('advanced', advToggle.checked); };
+advToggle.checked = false;                                  // always starts off (not remembered)
+try { localStorage.removeItem('chessbrain.advanced'); } catch { /* old setting, no longer used */ }
+$('advanced').hidden = true;
+advToggle.onchange = () => { $('advanced').hidden = !advToggle.checked; };
 
 for (const [v, label] of STRENGTHS) {
   const b = document.createElement('button');
