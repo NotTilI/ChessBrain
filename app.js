@@ -40,9 +40,13 @@ const S = {
   gid: 0,                     // guards against stale search results
   thinking: false, thinkStart: 0, thinkSims: 0, thinkTarget: 0,
   selected: null, drag: null, promo: null,
+  arrows: new Map(),          // 'e2e4' -> color   (right-click drag)
+  circles: new Map(),         // 'e4' -> color     (right-click)
+  rdrag: null,
   review: store.get('review', true),
   strength: store.get('strength', '400'),
   speed: 0,
+  animUntil: 0,               // engine pauses until the move animation is done
 };
 
 // ------------------------------------------------------------------ Hilfen
@@ -97,19 +101,47 @@ const idle = () => new Promise((r) => { wake = r; });
 const channel = new MessageChannel();
 const yieldQueue = [];
 channel.port1.onmessage = () => yieldQueue.shift()?.();
-const yieldUI = () => new Promise((r) => { yieldQueue.push(r); channel.port2.postMessage(0); });
+const yieldMC = () => new Promise((r) => { yieldQueue.push(r); channel.port2.postMessage(0); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Is the page actually being painted? Hidden or covered tabs get (almost) no frames.
+let lastFrame = 0;
+(function tick(t) { lastFrame = t; requestAnimationFrame(tick); })(performance.now());
+const rendering = () => !document.hidden && performance.now() - lastFrame < 200;
+/** Wait until the next frame has been painted (fallback in case frames stop). */
+const nextFrame = () => new Promise((r) => {
+  let done = false;
+  const go = () => { if (!done) { done = true; yieldMC().then(r); } };
+  requestAnimationFrame(go);
+  setTimeout(go, 50);
+});
+
+// The network readback blocks the page for a few ms. While the page is painted the search only uses
+// part of each frame so dragging and animations stay smooth; in a hidden tab it runs at full speed.
+const FRAME_BUDGET_MS = 9;
+let frameStart = performance.now();
+async function pace() {
+  if (!rendering()) { await yieldMC(); frameStart = performance.now(); return; }
+  // pause completely while a piece is dragged or a move is being animated
+  while ((S.drag || performance.now() < S.animUntil) && rendering()) {
+    await (S.drag ? sleep(50) : sleep(Math.max(10, S.animUntil - performance.now())));
+    frameStart = 0;
+  }
+  if (performance.now() - frameStart > FRAME_BUDGET_MS) { await nextFrame(); frameStart = performance.now(); }
+}
+const chunk = (hidden, visible) => (rendering() ? visible : hidden);
 
 async function engineLoop() {
   for (;;) {
     let worked = false;
     try {
+      await pace();
       worked = await step();
     } catch (e) {
       console.error(e);
       setStatus('Search error', String(e.message || e));
       S.thinking = false;
     }
-    if (!worked) await idle(); else await yieldUI();
+    if (!worked) { await idle(); frameStart = performance.now(); }
   }
 }
 
@@ -123,7 +155,7 @@ async function step() {
     const root = S.tree || (S.tree = new Node());
     if (!root.expanded || root.nTotal < strength().analysis) {
       const gid = S.gid;
-      await timedSearch(root, posFor(S.moves), 32);
+      await timedSearch(root, posFor(S.moves), chunk(32, 8));
       if (gid === S.gid && root === S.tree && root.nTotal >= 20) {
         const mine = (root.q() + 1) / 2;
         setEval(S.human === 'w' ? mine : 1 - mine);
@@ -154,7 +186,9 @@ async function aiTurn() {
   if (max) {
     const deadline = S.thinkStart + MAX_SECONDS * 1000;
     while (performance.now() < deadline) {
-      await timedSearch(root, pos, 64);
+      await timedSearch(root, pos, chunk(64, 16));
+      if (!valid()) return;
+      await pace();
       if (!valid()) return;
       S.thinkTarget = 1 - (deadline - performance.now()) / (MAX_SECONDS * 1000);
       S.thinkSims = root.nTotal;
@@ -163,13 +197,15 @@ async function aiTurn() {
   } else {
     let remaining = Math.max(sims - (root.expanded ? root.nTotal : 0), 1);
     while (remaining > 0) {
-      const chunk = Math.min(32, remaining);
-      await timedSearch(root, pos, chunk);
+      const n = Math.min(chunk(32, 16), remaining);
+      await timedSearch(root, pos, n);
       if (!valid()) return;
-      remaining -= chunk;
+      remaining -= n;
       S.thinkSims = root.nTotal;
       S.thinkTarget = Math.min(1, root.nTotal / sims);
       if (decided(root, remaining)) break;
+      await pace();
+      if (!valid()) return;
     }
   }
   const wait = MIN_THINK_MS - (performance.now() - S.thinkStart);
@@ -193,7 +229,7 @@ async function aiTurn() {
 async function reviewStep(job) {
   const target = strength().analysis;
   if (!job.preRoot.expanded || job.preRoot.nTotal < target) {
-    await timedSearch(job.preRoot, posFor(job.preMoves), 32);
+    await timedSearch(job.preRoot, posFor(job.preMoves), chunk(32, 8));
     if (job.gid !== S.gid || job.preRoot.nTotal < target) return;
   }
   S.pending = S.pending.filter((p) => p !== job);
@@ -218,12 +254,13 @@ function pushMove(uci, animate) {
   S.viewPly = null;
   S.selected = null;
   S.animate = animate ? uci : null;
+  clearAnnotations(false);
 }
 
-function humanMove(uci) {
+function humanMove(uci, animate = false) {
   const preRoot = S.tree || new Node();
   const preMoves = S.moves.slice();
-  pushMove(uci, false);
+  pushMove(uci, animate);
   let root = preRoot.expanded ? preRoot.child(uci) : null;
   if (!root || root.terminal !== null) root = new Node();
   S.tree = root;
@@ -285,6 +322,7 @@ function setEval(whiteChance) {
 
 const boardEl = $('board');
 const squaresEl = $('squares'), piecesEl = $('pieces'), marksEl = $('marks'), badgesEl = $('badges');
+const highlightsEl = $('highlights'), arrowsEl = $('arrows');
 
 function shownPly() { return S.viewPly === null ? S.moves.length : S.viewPly; }
 function shownChess() { return S.viewPly === null ? S.chess : chessAt(S.viewPly); }
@@ -302,7 +340,7 @@ function squareAt(clientX, clientY) {
 }
 const place = (el, sq) => { const { col, row } = cellOf(sq); el.style.transform = `translate(${col * 100}%, ${row * 100}%)`; };
 
-let builtFlipped = null;
+let builtFlipped = null, builtPieces = null;
 function buildSquares() {
   if (builtFlipped === S.flipped) return;
   builtFlipped = S.flipped;
@@ -321,6 +359,26 @@ function buildSquares() {
   }
 }
 
+const ANIM_MS = 220;
+function animateMove(uci) {
+  const el = piecesEl.querySelector(`[data-sq="${uci.slice(2, 4)}"]`);
+  if (!el) return;
+  const target = el.style.transform;
+  place(el, sqIndex(uci.slice(0, 2)));
+  el.getBoundingClientRect();                 // commit the start position
+  el.classList.add('anim');
+  el.style.transform = target;
+  S.animUntil = performance.now() + ANIM_MS + 40;
+  // castling: the rook moves too
+  const castle = { e1g1: 'h1f1', e1c1: 'a1d1', e8g8: 'h8f8', e8c8: 'a8d8' }[uci];
+  const p = S.chess.get(uci.slice(2, 4));
+  if (castle && p && p.type === 'k') {
+    const rook = piecesEl.querySelector(`[data-sq="${castle.slice(2, 4)}"]`);
+    if (rook) { const t = rook.style.transform; place(rook, sqIndex(castle.slice(0, 2))); rook.getBoundingClientRect(); rook.classList.add('anim'); rook.style.transform = t; }
+  }
+  setTimeout(() => { for (const e of piecesEl.querySelectorAll('.anim')) e.classList.remove('anim'); }, ANIM_MS + 40);
+}
+
 function renderBoard() {
   buildSquares();
   const c = shownChess();
@@ -334,27 +392,25 @@ function renderBoard() {
     el.classList.toggle('sel', live && S.selected === name);
     el.classList.toggle('check', checkSq === name);
   }
-  // Figuren
-  piecesEl.innerHTML = '';
-  for (const rowArr of c.board()) {
-    for (const p of rowArr) {
-      if (!p) continue;
-      const el = document.createElement('piece');
-      el.className = `${PIECE_NAMES[p.type]} ${p.color === 'w' ? 'white' : 'black'}`;
-      el.dataset.sq = p.square;
-      place(el, sqIndex(p.square));
-      piecesEl.appendChild(el);
+  // Pieces: only rebuilt when the position changes, so re-renders don't cut animations or drags short.
+  const key = c.fen().split(' ')[0] + (S.flipped ? 'f' : '');
+  if (key !== builtPieces) {
+    builtPieces = key;
+    piecesEl.innerHTML = '';
+    for (const rowArr of c.board()) {
+      for (const p of rowArr) {
+        if (!p) continue;
+        const el = document.createElement('piece');
+        el.className = `${PIECE_NAMES[p.type]} ${p.color === 'w' ? 'white' : 'black'}`;
+        el.dataset.sq = p.square;
+        place(el, sqIndex(p.square));
+        piecesEl.appendChild(el);
+      }
     }
-  }
-  if (S.animate && live && last === S.animate) {
-    const el = piecesEl.querySelector(`[data-sq="${last.slice(2, 4)}"]`);
-    if (el) {
-      const target = el.style.transform;
-      place(el, sqIndex(last.slice(0, 2)));
-      el.getBoundingClientRect();
-      el.classList.add('anim');
-      el.style.transform = target;
-    }
+    if (S.animate && live && last === S.animate) animateMove(last);
+  } else if (!S.drag) {
+    // a cancelled drag or click leaves the piece where it was
+    for (const el of piecesEl.children) { el.classList.remove('drag'); if (!el.classList.contains('anim')) place(el, sqIndex(el.dataset.sq)); }
   }
   S.animate = null;
   // erlaubte Zielfelder
@@ -370,6 +426,7 @@ function renderBoard() {
     }
   }
   renderBadge(ply);
+  renderAnnotations();
 }
 
 /** Bewertungssymbol am Zielfeld deines zuletzt bewerteten Zugs. */
@@ -393,23 +450,25 @@ function renderBadge(ply) {
 
 const canMove = () => S.mcts && !S.thinking && humanToMove() && S.viewPly === null && !S.promo;
 
-function tryMove(from, to) {
+function tryMove(from, to, animate = false) {
   const legal = S.chess.moves({ square: from, verbose: true }).filter((m) => m.to === to);
   S.selected = null;
   if (!legal.length) { renderBoard(); return; }
   if (legal.length > 1 || legal[0].promotion) { openPromo(from, to); return; }
-  humanMove(from + to);
+  humanMove(from + to, animate);
 }
 
 boardEl.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) { startArrow(e); return; }
   if (e.button !== 0 || S.promo) return;
+  clearAnnotations(true);
   if (S.viewPly !== null) { S.viewPly = null; render(); return; }
   if (!canMove()) return;
   const sqi = squareAt(e.clientX, e.clientY);
   if (sqi === null) return;
   const name = sqName(sqi);
   const p = S.chess.get(name);
-  if (S.selected && (!p || p.color !== S.human)) { tryMove(S.selected, name); return; }
+  if (S.selected && (!p || p.color !== S.human)) { tryMove(S.selected, name, true); return; }
   if (!p || p.color !== S.human) return;
   const reselect = S.selected === name;
   S.selected = name;
@@ -432,7 +491,7 @@ function moveDrag(e) {
   const hover = over === null ? null : squaresEl.querySelector(`[data-sq="${over}"]`);
   if (hover !== d.hover) { d.hover?.classList.remove('hover'); hover?.classList.add('hover'); d.hover = hover; }
 }
-boardEl.addEventListener('pointermove', (e) => { if (S.drag) moveDrag(e); });
+boardEl.addEventListener('pointermove', (e) => { if (S.drag) moveDrag(e); else if (S.rdrag) moveArrow(e); });
 function endDrag(e, cancel) {
   const d = S.drag;
   if (!d) return;
@@ -447,8 +506,95 @@ function endDrag(e, cancel) {
   }
   tryMove(d.from, sqName(to));
 }
-boardEl.addEventListener('pointerup', (e) => endDrag(e, false));
-boardEl.addEventListener('pointercancel', (e) => endDrag(e, true));
+boardEl.addEventListener('pointerup', (e) => { if (S.rdrag) endArrow(e); else endDrag(e, false); });
+boardEl.addEventListener('pointercancel', (e) => { if (S.rdrag) { S.rdrag = null; renderAnnotations(); } else endDrag(e, true); });
+boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ------------------------------------------------------------------ Arrows and highlights (right mouse button)
+
+// like chess.com: plain = orange arrow / red square, Shift = green, Ctrl = blue, Alt = yellow
+function markColor(e, square) {
+  if (e.shiftKey) return 'green';
+  if (e.ctrlKey || e.metaKey) return 'blue';
+  if (e.altKey) return 'yellow';
+  return square ? 'red' : 'orange';
+}
+
+function startArrow(e) {
+  const sq = squareAt(e.clientX, e.clientY);
+  if (sq === null || S.drag) return;
+  e.preventDefault();
+  try { boardEl.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
+  S.rdrag = { from: sqName(sq), to: sqName(sq) };
+}
+function moveArrow(e) {
+  const sq = squareAt(e.clientX, e.clientY);
+  const to = sq === null ? S.rdrag.from : sqName(sq);
+  if (to === S.rdrag.to) return;
+  S.rdrag.to = to;
+  S.rdrag.color = markColor(e, false);
+  renderAnnotations();
+}
+function endArrow(e) {
+  const { from } = S.rdrag;
+  const sq = squareAt(e.clientX, e.clientY);
+  const to = sq === null ? null : sqName(sq);
+  S.rdrag = null;
+  if (to === from) toggle(S.circles, from, markColor(e, true));
+  else if (to) toggle(S.arrows, from + to, markColor(e, false));
+  renderAnnotations();
+}
+function toggle(map, key, color) {
+  if (map.get(key) === color) map.delete(key); else map.set(key, color);
+}
+function clearAnnotations(render) {
+  if (!S.arrows.size && !S.circles.size) return;
+  S.arrows.clear(); S.circles.clear();
+  if (render) renderAnnotations();
+}
+
+/** Centre of a square in board units (0..8, as in the SVG viewBox). */
+function centre(name) { const { col, row } = cellOf(sqIndex(name)); return [col + 0.5, row + 0.5]; }
+
+function arrowPath(from, to) {
+  const [x0, y0] = centre(from), [x1, y1] = centre(to);
+  const dx = x1 - x0, dy = y1 - y0;
+  const knight = (Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1);
+  const pts = [[x0, y0]];
+  if (knight) pts.push(Math.abs(dx) > Math.abs(dy) ? [x1, y0] : [x0, y1]);   // L shape: long leg first
+  const [px, py] = pts[pts.length - 1];
+  const len = Math.hypot(x1 - px, y1 - py), ux = (x1 - px) / len, uy = (y1 - py) / len;
+  // start a little away from the centre (not for the corner of an L)
+  if (!knight) { pts[0] = [x0 + ux * 0.18, y0 + uy * 0.18]; }
+  else { const [cx, cy] = pts[1]; const l0 = Math.hypot(cx - x0, cy - y0); pts[0] = [x0 + (cx - x0) / l0 * 0.18, y0 + (cy - y0) / l0 * 0.18]; }
+  const HEAD = 0.42, HALF = 0.3, W = 0.11;
+  const bx = x1 - ux * HEAD, by = y1 - uy * HEAD;   // base of the head
+  pts.push([bx, by]);
+  const line = `<polyline points="${pts.map((p) => p.map((v) => v.toFixed(3)).join(',')).join(' ')}" fill="none" stroke-width="${W * 2}" stroke-linejoin="miter" />`;
+  const head = `<polygon points="${[[x1, y1], [bx - uy * HALF, by + ux * HALF], [bx + uy * HALF, by - ux * HALF]].map((p) => p.map((v) => v.toFixed(3)).join(',')).join(' ')}" />`;
+  return line + head;
+}
+
+function renderAnnotations() {
+  highlightsEl.innerHTML = '';
+  for (const [sq, color] of S.circles) {
+    const el = document.createElement('div');
+    el.className = 'hl ' + color;
+    place(el, sqIndex(sq));
+    highlightsEl.appendChild(el);
+  }
+  let svg = '';
+  const all = [...S.arrows];
+  const r = S.rdrag;
+  if (r && r.to !== r.from) {
+    const key = r.from + r.to;
+    if (!S.arrows.has(key)) all.push([key, r.color || 'orange']);
+  }
+  for (const [key, color] of all) {
+    svg += `<g class="arrow ${color}">${arrowPath(key.slice(0, 2), key.slice(2, 4))}</g>`;
+  }
+  arrowsEl.innerHTML = svg;
+}
 
 // Umwandlung
 const promoEl = $('promo');

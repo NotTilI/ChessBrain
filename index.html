@@ -14,9 +14,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.cburnett.css">
   <!-- ?v=… bump on every change, so browsers don't mix cached old files with new ones -->
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </head>
 <body>
   <header class="topbar">
@@ -41,8 +41,10 @@
         <div class="board-frame">
           <div class="board cg-wrap" id="board">
             <div class="squares" id="squares"></div>
+            <div class="highlights" id="highlights"></div>
             <div class="marks" id="marks"></div>
             <div class="pieces" id="pieces"></div>
+            <svg class="arrows" id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
             <div class="badges" id="badges"></div>
             <div class="promo" id="promo" hidden></div>
             <div class="loading" id="loading">

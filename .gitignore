@@ -2,3 +2,5 @@
 token.txt
 github_token.txt
 *.token
+.env
+.env.*

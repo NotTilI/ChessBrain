@@ -127,7 +127,19 @@ button, select, input { font: inherit; color: inherit; }
 .sq.light .coord { color: var(--sq-dark); }
 .sq.dark .coord { color: var(--sq-light); }
 
-.marks, .pieces, .badges { position: absolute; inset: 0; pointer-events: none; }
+.highlights, .marks, .pieces, .badges { position: absolute; inset: 0; pointer-events: none; }
+.hl { position: absolute; width: 12.5%; height: 12.5%; opacity: .8; }
+.hl.red { background: #eb6150; }
+.hl.green { background: #8bc34a; }
+.hl.blue { background: #48a6d8; }
+.hl.yellow { background: #f2c94c; }
+.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; overflow: visible; }
+.arrow { opacity: .82; }
+.arrow polygon { stroke: none; }
+.arrow.orange { fill: #ffaa00; stroke: #ffaa00; }
+.arrow.green { fill: #7fc241; stroke: #7fc241; }
+.arrow.blue { fill: #3d9be0; stroke: #3d9be0; }
+.arrow.yellow { fill: #f2d24c; stroke: #f2d24c; }
 .mark { position: absolute; width: 12.5%; height: 12.5%; display: grid; place-items: center; }
 .mark::after { content: ""; width: 30%; height: 30%; border-radius: 50%; background: var(--dot); }
 .mark.capture::after { width: 92%; height: 92%; background: transparent; border: calc(var(--board) / 110) solid var(--dot); box-sizing: border-box; }
