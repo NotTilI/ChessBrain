@@ -9,6 +9,8 @@ no server needed.
 - **Evaluation bar** next to the board
 - **Move review** (on/off): each of your moves is rated from "Best move" to "Blunder"
 - **History** with step-through (◀ ▶ or arrow keys) and PGN export
+- **Arrows and highlights** like on chess.com: right-click a square to highlight it, right-drag to draw an arrow
+  (Shift = green, Ctrl = blue, Alt = yellow); a left click clears them
 - **Advanced options**: pick the training stage of the model and the effort (simulations per move)
 
 New models are added automatically during training (every 25 iterations) and are listed in
