@@ -1,0 +1,4 @@
+# Never publish GitHub tokens (they belong in the project folder, not in this public repo)
+token.txt
+github_token.txt
+*.token
