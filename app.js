@@ -430,20 +430,30 @@ function renderBoard() {
 }
 
 /** Bewertungssymbol am Zielfeld deines zuletzt bewerteten Zugs. */
+let builtBadge = null;   // key of the badge on the board: only rebuilt when it changes (otherwise it pops again)
 function renderBadge(ply) {
-  badgesEl.innerHTML = '';
-  if (!S.review) return;
-  for (const p of [ply - 1, ply - 2]) {
-    if (p < 0 || !S.notes[p]) continue;
-    if (p === ply - 2 && S.moves[ply - 1].slice(2, 4) === S.moves[p].slice(2, 4)) return;
-    const n = S.notes[p];
-    const el = document.createElement('div');
-    el.className = 'badge';
-    place(el, sqIndex(S.moves[p].slice(2, 4)));
-    el.innerHTML = `<span style="background:${n.color}">${n.symbol}</span>`;
-    badgesEl.appendChild(el);
+  let badge = null;
+  if (S.review) {
+    for (const p of [ply - 1, ply - 2]) {
+      if (p < 0 || !S.notes[p]) continue;
+      if (p === ply - 2 && S.moves[ply - 1].slice(2, 4) === S.moves[p].slice(2, 4)) break;
+      badge = { p, n: S.notes[p], sq: sqIndex(S.moves[p].slice(2, 4)) };
+      break;
+    }
+  }
+  const key = badge ? `${S.gid}:${badge.p}:${badge.n.symbol}` : null;
+  if (key === builtBadge) {
+    if (badge && badgesEl.firstChild) place(badgesEl.firstChild, badge.sq);   // e.g. after flipping the board
     return;
   }
+  builtBadge = key;
+  badgesEl.innerHTML = '';
+  if (!badge) return;
+  const el = document.createElement('div');
+  el.className = 'badge';
+  place(el, badge.sq);
+  el.innerHTML = `<span style="background:${badge.n.color}">${badge.n.symbol}</span>`;
+  badgesEl.appendChild(el);
 }
 
 // ------------------------------------------------------------------ Maus / Touch
