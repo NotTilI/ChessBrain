@@ -1,0 +1,67 @@
+{
+ "models": [
+  {
+   "id": "model_0025",
+   "file": "models/model_0025.bin",
+   "iteration": 25,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-07 19:20"
+  },
+  {
+   "id": "model_0050",
+   "file": "models/model_0050.bin",
+   "iteration": 50,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-07 19:20"
+  },
+  {
+   "id": "model_0075",
+   "file": "models/model_0075.bin",
+   "iteration": 75,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-07 19:20"
+  },
+  {
+   "id": "model_0100",
+   "file": "models/model_0100.bin",
+   "iteration": 100,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-07 19:20"
+  },
+  {
+   "id": "model_0125",
+   "file": "models/model_0125.bin",
+   "iteration": 125,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-07 19:20"
+  },
+  {
+   "id": "model_0150",
+   "file": "models/model_0150.bin",
+   "iteration": 150,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-07 19:20"
+  },
+  {
+   "id": "model_0175",
+   "file": "models/model_0175.bin",
+   "iteration": 175,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-07 19:20"
+  }
+ ]
+}
