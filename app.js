@@ -849,7 +849,6 @@ async function loadModel(id) {
     S.net = net;
     S.mcts = new MCTS(net);
     S.modelId = id;
-    store.set('model', id);
     if (old) setTimeout(() => old.dispose(), 5000);         // a search step may still be running
     showLoading(null);
     render();
@@ -879,8 +878,8 @@ async function init() {
   const sel = $('modelSelect');
   sel.innerHTML = S.models.map((m, i) =>
     `<option value="${m.id}">${modelLabel(m)}${i === 0 ? ' · latest' : ''}</option>`).join('');
-  const saved = store.get('model', null);
-  const id = S.models.some((m) => m.id === saved) ? saved : S.models[0].id;
+  const id = S.models[0].id;                                // always start with the newest model
+  try { localStorage.removeItem('chessbrain.model'); } catch { /* old setting, no longer used */ }
   sel.value = id;
   engineLoop();
   await loadModel(id);
