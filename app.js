@@ -1,5 +1,5 @@
 // ChessBrain UI: board, evaluation bar, move review, history and model choice (like play.py).
-import { Chess, Pos, Node, Net, MCTS, decided, toPawns, uciOf } from './engine.js';
+import { Chess, Pos, Node, Net, MCTS, decided, toPawns, uciOf } from './engine.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const tf = window.tf;
