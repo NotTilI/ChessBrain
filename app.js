@@ -526,7 +526,7 @@ function renderPlayers() {
     const piece = color === 'w' ? '♔' : '♚';
     const side = `<span class="side-dot ${color === 'w' ? 'white' : 'black'}" title="${color === 'w' ? 'Weiß' : 'Schwarz'}"></span>`;
     el.innerHTML = ai
-      ? `<div class="avatar ai">🧠</div><span class="name">ChessBrain</span><span class="tag">${modelLabel(model)}</span>
+      ? `<div class="avatar ai"><img src="img/logo-64.png" alt=""></div><span class="name">ChessBrain</span><span class="tag">${modelLabel(model)}</span>
          <span class="clock">${S.thinking ? '<span class="typing"><i></i><i></i><i></i></span>' : ''}${side}</span>`
       : `<div class="avatar you">${piece}</div><span class="name">Du</span><span class="clock">${side}</span>`;
   }
