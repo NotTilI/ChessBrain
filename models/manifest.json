@@ -107,6 +107,15 @@
    "channels": 128,
    "bytes": 4587252,
    "uploaded": "2026-12-08 13:05"
+  },
+  {
+   "id": "model_0325",
+   "file": "models/model_0325.bin",
+   "iteration": 325,
+   "blocks": 6,
+   "channels": 128,
+   "bytes": 4587252,
+   "uploaded": "2026-12-08 14:52"
   }
  ]
 }
